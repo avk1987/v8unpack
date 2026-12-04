@@ -47,15 +47,30 @@ def extract(filename, folder, deflate=True, recursive=True):
 
 def detect_format(f, offset):
     f.seek(offset)
-    first = f.read(8)
-    if first[0:4] == b'\xFF\xFF\xFF\x7F':
-        return Container()
-    elif first == b'':
+    header = f.read(75)
+    if header == b'':
         raise EOFError()
-    # elif first == b'\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF':
-    else:
+    # 32-bit Container: 16-byte header + 31-byte block header "\r\nXXXXXXXX XXXXXXXX XXXXXXXX \r\n"
+    if (
+        len(header) >= 47
+        and header[16:18] == b'\r\n'
+        and header[26:27] == b' '
+        and header[35:36] == b' '
+        and header[44:47] == b' \r\n'
+    ):
+        return Container()
+    # 64-bit Container64: 20-byte header + 55-byte block header "\r\nX{16} X{16} X{16} \r\n"
+    if (
+        len(header) >= 75
+        and header[20:22] == b'\r\n'
+        and header[38:39] == b' '
+        and header[55:56] == b' '
+        and header[72:75] == b' \r\n'
+    ):
         return Container64()
-        # raise Exception('Файл не является контейнером')
+    if offset > 0:
+        raise EOFError()
+    raise Exception('Файл не является контейнером')
 
 
 def decompress_and_extract(src_folder, dest_folder, *, pool=None):
